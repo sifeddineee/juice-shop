@@ -38,3 +38,23 @@ jobs:
         with:
           name: grype-report
           path: grype.json
+  dast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Démarrer l'application de test
+        run: |
+          docker run -d --name juice -p 3000:3000 bkimminich/juice-shop
+          for i in $(seq 1 30); do curl -sf http://localhost:3000 > /dev/null && break; sleep 5; done
+      - name: Lancer ZAP
+        run: |
+          chmod 777 $(pwd)
+          docker run --network host -v $(pwd):/zap/wrk/:rw ghcr.io/zaproxy/zaproxy:stable \
+            zhttp://locaap-baseline.py -t lhost:3000 -J zap.json -r zap.html -I
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zap-report
+          path: |
+            zap.json
+            zap.html
