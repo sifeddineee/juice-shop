@@ -9,3 +9,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: echo "Pipeline OK" && ls
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Semgrep
+        run: python3 -m pip install semgrep
+      - name: Lancer Semgrep
+        run: |
+          semgrep scan --config p/owasp-top-ten --config p/javascript \
+            --exclude node_modules --exclude frontend/node_modules \
+            --json --output semgrep.json .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semgrep-report
+          path: semgrep.json
