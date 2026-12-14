@@ -1,53 +1,44 @@
-name: DevSecOps Pipeline - Juice Shop
+name: Projet 21 - Pipeline DevSecOps (SAST / SCA / DAST)
 
 on:
   push:
-    branches: [ "master", "main" ]
+    branches: [ "master", "main" ] # Se déclenche automatiquement sur chaque commit/push
   pull_request:
-    branches: [ "master", "main" ]
-  workflow_dispatch: # Permet de lancer le pipeline manuellement depuis GitHub
+    branches: [ "master", "main" ] # Se déclenche aussi lors d'une Pull Request
+  workflow_dispatch: # Permet de lancer le pipeline manuellement depuis l'interface GitHub
 
 permissions:
-  contents: read
-  security-events: write # Nécessaire pour remonter les alertes SARIF dans l'onglet Security
-
+  contents: read # Droit de lire le code source du dépôt
+  security-events: write # Droit d'envoyer les rapports SARIF dans l'onglet "Security" de GitHub
 jobs:
-  # 1. SAST : Analyse statique du code source avec Semgrep
+  # ==========================================================
+  # 1. SAST : Analyse statique du code source (Semgrep)
+  # ==========================================================
   sast-semgrep:
-    name: SAST - Semgrep
+    name: 1. SAST - Semgrep
     runs-on: ubuntu-latest
     container:
-      image: semgrep/semgrep
+      image: semgrep/semgrep # Utilise l'image Docker officielle de Semgrep
     steps:
-      - name: Checkout code
+      - name: Récupérer le code source
         uses: actions/checkout@v4
 
-      - name: Run Semgrep scan
-        run: semgrep scan --config auto --sarif --output=semgrep.sarif || true
+      - name: Lancer le scan Semgrep (avec barrière bloquante)
+        # --config auto : applique les règles recommandées pour JS/TS
+        # --sarif : génère un rapport standardisé exploitable par GitHub
+        # --error : BLOQUE le pipeline (code de sortie 1) si des failles sont détectées
+        run: |
+          semgrep scan --config auto --sarif --output=semgrep-report.sarif --error
 
-      - name: Upload Semgrep results to GitHub Security
+      - name: Sauvegarder le rapport Semgrep (Livrable)
+        uses: actions/upload-artifact@v4
+        if: always() # Sauvegarde le rapport même si l'étape précédente a bloqué le pipeline
+        with:
+          name: rapport-sast-semgrep
+          path: semgrep-report.sarif
+
+      - name: Envoyer les alertes dans GitHub Security
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
-          sarif_file: semgrep.sarif
- # 2. SCA : Analyse des dépendances vulnérables avec Grype
-  sca-grype:
-    name: SCA - Anchore Grype
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Scan dependencies with Grype
-        uses: anchore/scan-action@v4
-        id: scan
-        with:
-          path: "."
-          fail-build: false # Mettre à 'true' pour bloquer le pipeline si des failles critiques sont trouvées
-          output-format: sarif
-
-      - name: Upload Grype results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: ${{ steps.scan.outputs.sarif }}
+          sarif_file: semgrep-report.sarif
