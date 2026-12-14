@@ -42,4 +42,3 @@ jobs:
           name: sast-semgrep-reports
           path: reports/
           if-no-files-found: error
-EOF
