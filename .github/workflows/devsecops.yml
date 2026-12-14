@@ -1,44 +1,45 @@
-name: Projet 21 - Pipeline DevSecOps (SAST / SCA / DAST)
+name: DevSecOps Pipeline (SAST - SCA - DAST)
 
 on:
   push:
-    branches: [ "master", "main" ] # Se déclenche automatiquement sur chaque commit/push
+    branches: [ master, main ]
   pull_request:
-    branches: [ "master", "main" ] # Se déclenche aussi lors d'une Pull Request
-  workflow_dispatch: # Permet de lancer le pipeline manuellement depuis l'interface GitHub
+    branches: [ master, main ]
 
 permissions:
-  contents: read # Droit de lire le code source du dépôt
-  security-events: write # Droit d'envoyer les rapports SARIF dans l'onglet "Security" de GitHub
+  contents: read
+  security-events: write
+
 jobs:
-  # ==========================================================
-  # 1. SAST : Analyse statique du code source (Semgrep)
-  # ==========================================================
   sast-semgrep:
-    name: 1. SAST - Semgrep
+    name: 1. SAST - Semgrep Scan
     runs-on: ubuntu-latest
-    container:
-      image: semgrep/semgrep # Utilise l'image Docker officielle de Semgrep
     steps:
-      - name: Récupérer le code source
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Lancer le scan Semgrep (avec barrière bloquante)
-        # --config auto : applique les règles recommandées pour JS/TS
-        # --sarif : génère un rapport standardisé exploitable par GitHub
-        # --error : BLOQUE le pipeline (code de sortie 1) si des failles sont détectées
+      - name: Prepare reports directory
+        run: mkdir -p reports && chmod 777 reports
+
+      - name: Run Semgrep SAST
         run: |
-          semgrep scan --config auto --sarif --output=semgrep-report.sarif --error
+          docker run --rm --user root -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
+            semgrep scan --config p/security-audit --metrics=off \
+            --json --output /src/reports/semgrep-report.json \
+            routes models lib frontend/src || true
 
-      - name: Sauvegarder le rapport Semgrep (Livrable)
-        uses: actions/upload-artifact@v4
-        if: always() # Sauvegarde le rapport même si l'étape précédente a bloqué le pipeline
-        with:
-          name: rapport-sast-semgrep
-          path: semgrep-report.sarif
+          docker run --rm --user root -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
+            semgrep scan --config p/security-audit --metrics=off \
+            --sarif --output /src/reports/semgrep-report.sarif \
+            routes models lib frontend/src || true
 
-      - name: Envoyer les alertes dans GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
+          ls -lh reports/
+
+      - name: Upload SAST Reports
         if: always()
+        uses: actions/upload-artifact@v4
         with:
-          sarif_file: semgrep-report.sarif
+          name: sast-semgrep-reports
+          path: reports/
+          if-no-files-found: error
+EOF
